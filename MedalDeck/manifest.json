@@ -1,0 +1,21 @@
+{
+  "$schema": "https://schemas.macro-deck.app/plugin-manifest-v1.schema.json",
+  "manifestVersion": 1,
+  "id": "com.justtorood.medal-clips",
+  "name": "Clip Controls for Medal",
+  "version": "1.0.0",
+  "description": "Unofficial. Save clips and screenshots, run long recordings and add bookmarks in the Medal desktop app, with live recording status as variables. Talks only to Medal on this PC (127.0.0.1); nothing is sent anywhere else.",
+  "icon": "Assets/icon.svg",
+  "entrypoints": {
+    "win-x64": {
+      "executable": "runtimes/win-x64/MedalDeck.dll",
+      "runtime": { "kind": "FrameworkDependent", "dotnetVersion": "10.0" }
+    }
+  },
+  "publisher": { "name": "JustTorooD" },
+  "license": "MIT",
+  "repository": "https://github.com/JustTorooD/macrodeck-medal-clips",
+  "permissions": ["net:outbound"],
+  "ai": { "interaction": false, "generatedContent": false, "generatedAssets": true },
+  "compatibility": { "macroDeck": ">=3.0.5" }
+}
