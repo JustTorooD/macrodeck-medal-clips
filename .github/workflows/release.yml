@@ -1,0 +1,21 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  publish:
+    uses: Macro-Deck-App/GitHub-Actions/.github/workflows/publish-plugin.yml@v1
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      version: ${{ github.event.release.tag_name }}
+      source: 'MedalDeck'
+      changelog: ${{ github.event.release.body }}
+      # No build-per-platform: with one platform its merge step finds no package (v1, 2026-12-03).
+      # The default picked 3.0.0-beta.11, which the Platform refuses (minimum 3.0.0).
+      cli-version: '3.1.0'
+      # The checks are a console program (dotnet run --project MedalDeck.Probe) that needs Medal, not dotnet test.
+      run-tests: false
