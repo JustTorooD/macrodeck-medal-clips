@@ -1,5 +1,12 @@
 # Clip Controls for Medal
 
+<a href="https://macro-deck.app/store/com.justtorood.clip-controls-for-medal">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://assets.macro-deck.app/branding/Open%20in%20the%20Macro%20Deck%20Store%20Badge%20Dark.png">
+    <img alt="Open in the Macro Deck Store" src="https://assets.macro-deck.app/branding/Open%20in%20the%20Macro%20Deck%20Store%20Badge%20Light.png" height="56">
+  </picture>
+</a>
+
 Unofficial [Macro Deck](https://macro-deck.app) plugin for the [Medal](https://medal.tv) desktop app on Windows.
 
 ## Buttons
