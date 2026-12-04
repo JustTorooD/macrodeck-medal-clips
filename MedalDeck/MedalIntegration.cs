@@ -36,14 +36,7 @@ public sealed class MedalIntegration : IPluginIntegration
     public async Task InitializeAsync(IIntegrationContext context)
     {
         _context = context;
-        await EnsureAsync("medal_connected", VariableType.Boolean, false);
-        await EnsureAsync("medal_can_clip", VariableType.Boolean, false);
-        await EnsureAsync("medal_long_recording", VariableType.Boolean, false);
-        await EnsureAsync("medal_long_recording_time", VariableType.Text, "");
-        await EnsureAsync("medal_game", VariableType.Text, "");
-        // Text, not Numeric: Macro Deck 3.0.5 fails to create a Numeric variable from a plugin (InvalidCastException).
-        await EnsureAsync("medal_clips_this_session", VariableType.Text, "0");
-        await EnsureAsync("medal_last_clip_time", VariableType.Text, "");
+        await EnsureMissingAsync();
 
         _medal.StatusChanged += status => _ = PublishAsync();
         _medal.ClipFinished += result => { if (result.Success) _ = PublishClipAsync(Interlocked.Increment(ref _clipsSaved), result.At); };
@@ -60,20 +53,50 @@ public sealed class MedalIntegration : IPluginIntegration
         return Task.CompletedTask;
     }
 
-    private async Task EnsureAsync(string name, VariableType type, object initial)
+    private static readonly (string Name, VariableType Type, object Initial)[] Definitions =
+    [
+        ("medal_connected", VariableType.Boolean, false),
+        ("medal_can_clip", VariableType.Boolean, false),
+        ("medal_long_recording", VariableType.Boolean, false),
+        ("medal_long_recording_time", VariableType.Text, ""),
+        ("medal_game", VariableType.Text, ""),
+        // Text, not Numeric: Macro Deck 3.0.5 fails to create a Numeric variable from a plugin (InvalidCastException).
+        ("medal_clips_this_session", VariableType.Text, "0"),
+        ("medal_last_clip_time", VariableType.Text, ""),
+    ];
+
+    // Runs at start and on every publish, so a variable Macro Deck refused (it rate-limits plugins) is created later
+    // instead of staying missing until the next restart. One refused variable never takes the buttons down.
+    private async Task EnsureMissingAsync()
     {
-        // One variable that Macro Deck refuses must not take every button down with it.
-        try
+        var api = _context!.Variables;
+        foreach (var (name, type, initial) in Definitions)
         {
-            var api = _context!.Variables;
-            var handle = await api.GetByNameAsync(name) ?? await api.CreateAsync(name, type, initial, null, null);
-            _variables[name] = handle.Id;
-            await api.SetValueAsync(handle.Id, initial);
-            _published[name] = initial;
-        }
-        catch (Exception e)
-        {
-            _logger.LogWarning("Could not create variable {Name}: {Message}", name, e.Message);
+            if (_variables.ContainsKey(name))
+            {
+                continue;
+            }
+
+            try
+            {
+                if (await api.GetByNameAsync(name) is { } existing)
+                {
+                    // Left over from the last run: reset it, since Medal may have changed meanwhile.
+                    await api.SetValueAsync(existing.Id, initial);
+                    _variables[name] = existing.Id;
+                }
+                else
+                {
+                    _variables[name] = (await api.CreateAsync(name, type, initial, null, null)).Id;
+                }
+
+                _published[name] = initial;
+            }
+            catch (Exception e)
+            {
+                _logger.LogWarning("Could not create variable {Name}, will retry: {Message}", name, e.Message);
+                return;
+            }
         }
     }
 
@@ -87,6 +110,11 @@ public sealed class MedalIntegration : IPluginIntegration
         await _publishGate.WaitAsync();
         try
         {
+            if (_variables.Count < Definitions.Length)
+            {
+                await EnsureMissingAsync();
+            }
+
             // Read inside the gate: queued publishes may run out of order, so each must write the newest status.
             var status = _medal.Status;
             var elapsed = status is { SessionRecording: true, SessionStart: { } start } ? DateTimeOffset.UtcNow - start : (TimeSpan?)null;
