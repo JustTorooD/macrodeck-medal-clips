@@ -38,7 +38,7 @@ alongside this one. The connection is undocumented and a Medal update may change
 ```
 cd MedalDeck
 macrodeck-plugin build --output dist
-macrodeck-plugin test --artifact dist/com.justtorood.medal-clips-1.0.0.macroDeckPlugin
+macrodeck-plugin test --artifact dist/com.justtorood.clip-controls-for-medal-1.0.0.macroDeckPlugin
 ```
 
 With Medal open, `dotnet run --project MedalDeck.Probe` checks the connection; it saves nothing.

@@ -1,7 +1,7 @@
 {
   "$schema": "https://schemas.macro-deck.app/plugin-manifest-v1.schema.json",
   "manifestVersion": 1,
-  "id": "com.justtorood.medal-clips",
+  "id": "com.justtorood.clip-controls-for-medal",
   "name": "Clip Controls for Medal",
   "version": "1.0.0",
   "description": "Unofficial. Save clips and screenshots, run long recordings and add bookmarks in the Medal desktop app, with live recording status as variables. Talks only to Medal on this PC (127.0.0.1); nothing is sent anywhere else.",

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Clip button glyph: a replay arrow around a record dot ("save what just happened"). White, transparent, edge to edge. -->
+  <path d="M48.07 51.15A25 25 0 1 0 23.45 55.49" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/>
+  <path d="M31.91 58.57L17.55 62.92L23.71 46.01Z" fill="#ffffff" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="32" cy="32" r="10" fill="#ffffff"/>
+</svg>
