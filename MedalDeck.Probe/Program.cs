@@ -9,10 +9,21 @@ Check(ClipAction.Format(90) == "1 min 30 s", "format 90");
 // Medal sends null for sessionStartTime when no long recording runs; reading it once crashed the client.
 var parsed = MedalClient.ParseStatus(JsonDocument.Parse(
     """{"recorderStatus":"capturing","canCapture":true,"sessionRecording":false,"sessionStartTime":null,"clipLengths":[120,30,"x"],"game":null}""").RootElement);
-Check(parsed is { RecorderStatus: "capturing", CanCapture: true, SessionStart: null, Game: null } && parsed.ClipLengths.SequenceEqual([30, 120]), "parses status with nulls");
+Check(parsed is { CanCapture: true, SessionStart: null, Game: null } && parsed.ClipLengths.SequenceEqual([30, 120]), "parses status with nulls");
 var started = MedalClient.ParseStatus(JsonDocument.Parse("""{"sessionRecording":true,"sessionStartTime":1796399239000,"game":{"name":"Minecraft"}}""").RootElement);
 Check(started is { SessionRecording: true, CanCapture: false, Game: "Minecraft" } && started.SessionStart == DateTimeOffset.FromUnixTimeMilliseconds(1796399239000), "parses a running long recording");
 Check(MedalClient.ParseStatus(JsonDocument.Parse("[]").RootElement) is null, "ignores a non-object status");
+// Capture results drive the SAVED/FAILED flash and the clip variables.
+using (var offline = new MedalClient(new ConsoleLog()))
+{
+    CaptureResult? finished = null;
+    offline.ClipFinished += r => finished = r;
+    offline.Handle(JsonDocument.Parse("""{"jsonrpc":"2.0","method":"clipResult","params":{"captureId":"a","success":true}}""").RootElement);
+    Check(offline.LastClip is { Success: true } && finished == offline.LastClip, "clip result recorded and raised");
+    offline.Handle(JsonDocument.Parse("""{"jsonrpc":"2.0","method":"screenshotResult","params":{"captureId":"b","success":false,"errorCode":"CAPTURE_FAILED"}}""").RootElement);
+    Check(offline.LastScreenshot is { Success: false } && offline.LastClip is { Success: true }, "failed screenshot recorded apart from clips");
+}
+
 using var medal = new MedalClient(new ConsoleLog());
 var online = new TaskCompletionSource();
 medal.StatusChanged += s => { Console.WriteLine($"status: {s}"); if (s.IsOnline) online.TrySetResult(); };

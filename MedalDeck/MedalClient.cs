@@ -8,14 +8,13 @@ namespace MedalDeck;
 
 /// <summary>What Medal reports about itself. Offline means Medal is closed or did not answer.</summary>
 public sealed record MedalStatus(
-    string RecorderStatus,
     bool CanCapture,
     bool SessionRecording,
     DateTimeOffset? SessionStart,
     IReadOnlyList<int> ClipLengths,
     string? Game)
 {
-    public static readonly MedalStatus Offline = new("offline", false, false, null, [], null);
+    public static readonly MedalStatus Offline = new(false, false, null, [], null);
 
     public bool IsOnline => !ReferenceEquals(this, Offline);
 }
@@ -37,6 +36,7 @@ public sealed class MedalClient : IDisposable
 {
     private static readonly Uri Address = new("ws://127.0.0.1:12680");
     private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(5);
+    private static readonly string PluginVersion = $"macrodeck-{typeof(MedalClient).Assembly.GetName().Version?.ToString(3)}";
 
     private readonly ILogger _logger;
     private readonly CancellationTokenSource _stop = new();
@@ -137,7 +137,7 @@ public sealed class MedalClient : IDisposable
         try
         {
             var receiving = ReceiveAsync(socket, token);
-            await CallAsync("handshake", new { pluginVersion = "macrodeck-1.0.0", supportedVersions = new[] { 1 } }, token);
+            await CallAsync("handshake", new { pluginVersion = PluginVersion, supportedVersions = new[] { 1 } }, token);
             _logger.LogInformation("Connected to Medal");
             SetStatus(ParseStatus(await CallAsync("getStatus", null, token)) ?? Status);
             await receiving;
@@ -188,7 +188,7 @@ public sealed class MedalClient : IDisposable
         }
     }
 
-    private void Handle(JsonElement message)
+    internal void Handle(JsonElement message)
     {
         if (message.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.Number && id.TryGetInt32(out var callId))
         {
@@ -288,7 +288,6 @@ public sealed class MedalClient : IDisposable
             : null;
         var game = s.TryGetProperty("game", out var g) && g.ValueKind == JsonValueKind.Object ? Text(g, "name") : null;
         return new MedalStatus(
-            Text(s, "recorderStatus") ?? "unknown",
             Flag(s, "canCapture"),
             Flag(s, "sessionRecording"),
             start,

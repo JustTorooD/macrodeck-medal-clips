@@ -5,6 +5,8 @@
         <TargetFramework>net10.0</TargetFramework>
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
+        <!-- Keep in step with manifest.json; Medal is told this version on connect. -->
+        <Version>1.0.0</Version>
     </PropertyGroup>
 
     <ItemGroup>

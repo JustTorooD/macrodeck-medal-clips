@@ -153,7 +153,7 @@ public sealed class ClipAction(MedalClient medal) : MedalAction(medal), IDynamic
     {
         var lengths = Medal.Status.ClipLengths;
         return Task.FromResult(lengths.Count == 0
-            ? new DynamicOptionsResult { Options = [], AllowsCustomValue = true, Error = Literal("Open Medal to list your clip lengths, or type a length in seconds.") }
+            ? new DynamicOptionsResult { Options = [], AllowsCustomValue = true, Error = Literal("Open Medal to list your clip lengths.") }
             : new DynamicOptionsResult
             {
                 Options = [.. lengths.Select(l => new ActionParameterOption { Value = l.ToString(), Label = Literal(Format(l)) })],

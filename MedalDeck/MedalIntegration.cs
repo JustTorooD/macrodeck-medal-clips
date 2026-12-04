@@ -11,6 +11,7 @@ public sealed class MedalIntegration : IPluginIntegration
     private readonly ILogger _logger;
     private readonly MedalClient _medal;
     private readonly Dictionary<string, Guid> _variables = [];
+    private readonly Dictionary<string, object> _published = [];
     private readonly SemaphoreSlim _publishGate = new(1, 1);
     private IIntegrationContext? _context;
     private Timer? _clock;
@@ -40,14 +41,16 @@ public sealed class MedalIntegration : IPluginIntegration
         await EnsureAsync("medal_long_recording", VariableType.Boolean, false);
         await EnsureAsync("medal_long_recording_time", VariableType.Text, "");
         await EnsureAsync("medal_game", VariableType.Text, "");
-        await EnsureAsync("medal_clips_this_session", VariableType.Numeric, 0);
+        // Text, not Numeric: Macro Deck 3.0.5 fails to create a Numeric variable from a plugin (InvalidCastException).
+        await EnsureAsync("medal_clips_this_session", VariableType.Text, "0");
         await EnsureAsync("medal_last_clip_time", VariableType.Text, "");
 
         _medal.StatusChanged += status => _ = PublishAsync();
         _medal.ClipFinished += result => { if (result.Success) _ = PublishClipAsync(Interlocked.Increment(ref _clipsSaved), result.At); };
         _medal.Start();
-        // The recording time is the only value that changes without a message from Medal.
-        _clock = new Timer(_ => { if (_medal.Status.SessionRecording) _ = PublishAsync(clockOnly: true); }, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+        // The recording time changes without a message from Medal. Each tick also retries a write Macro Deck refused;
+        // unchanged values cost nothing, since SetAsync skips them.
+        _clock = new Timer(_ => _ = PublishAsync(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
     }
 
     public Task ShutdownAsync()
@@ -59,32 +62,39 @@ public sealed class MedalIntegration : IPluginIntegration
 
     private async Task EnsureAsync(string name, VariableType type, object initial)
     {
-        var api = _context!.Variables;
-        var handle = await api.GetByNameAsync(name) ?? await api.CreateAsync(name, type, initial, null, null);
-        _variables[name] = handle.Id;
-        await api.SetValueAsync(handle.Id, initial);
+        // One variable that Macro Deck refuses must not take every button down with it.
+        try
+        {
+            var api = _context!.Variables;
+            var handle = await api.GetByNameAsync(name) ?? await api.CreateAsync(name, type, initial, null, null);
+            _variables[name] = handle.Id;
+            await api.SetValueAsync(handle.Id, initial);
+            _published[name] = initial;
+        }
+        catch (Exception e)
+        {
+            _logger.LogWarning("Could not create variable {Name}: {Message}", name, e.Message);
+        }
     }
 
-    private async Task PublishAsync(bool clockOnly = false)
+    private async Task PublishAsync()
     {
         if (_context is null)
         {
             return;
         }
 
-        var status = _medal.Status;
-        var elapsed = status is { SessionRecording: true, SessionStart: { } start } ? DateTimeOffset.UtcNow - start : (TimeSpan?)null;
         await _publishGate.WaitAsync();
         try
         {
+            // Read inside the gate: queued publishes may run out of order, so each must write the newest status.
+            var status = _medal.Status;
+            var elapsed = status is { SessionRecording: true, SessionStart: { } start } ? DateTimeOffset.UtcNow - start : (TimeSpan?)null;
             await SetAsync("medal_long_recording_time", elapsed is { } t ? Clock(t) : "");
-            if (!clockOnly)
-            {
-                await SetAsync("medal_connected", status.IsOnline);
-                await SetAsync("medal_can_clip", status.CanCapture);
-                await SetAsync("medal_long_recording", status.SessionRecording);
-                await SetAsync("medal_game", status.Game ?? "");
-            }
+            await SetAsync("medal_connected", status.IsOnline);
+            await SetAsync("medal_can_clip", status.CanCapture);
+            await SetAsync("medal_long_recording", status.SessionRecording);
+            await SetAsync("medal_game", status.Game ?? "");
         }
         catch (Exception e)
         {
@@ -102,7 +112,7 @@ public sealed class MedalIntegration : IPluginIntegration
         await _publishGate.WaitAsync();
         try
         {
-            await SetAsync("medal_clips_this_session", count);
+            await SetAsync("medal_clips_this_session", count.ToString());
             await SetAsync("medal_last_clip_time", at.ToLocalTime().ToString("HH:mm"));
         }
         catch (Exception e)
@@ -115,7 +125,17 @@ public sealed class MedalIntegration : IPluginIntegration
         }
     }
 
-    private Task SetAsync(string name, object value) => _context!.Variables.SetValueAsync(_variables[name], value);
+    // Macro Deck rate-limits plugins ("calling back into the host too quickly"), so unchanged values are not sent again.
+    private async Task SetAsync(string name, object value)
+    {
+        if (!_variables.TryGetValue(name, out var id) || (_published.TryGetValue(name, out var last) && last.Equals(value)))
+        {
+            return;
+        }
+
+        await _context!.Variables.SetValueAsync(id, value);
+        _published[name] = value;
+    }
 
     private static string Clock(TimeSpan t) =>
         t < TimeSpan.Zero ? "0:00" : t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t:mm\\:ss}" : $"{(int)t.TotalMinutes}:{t:ss}";
